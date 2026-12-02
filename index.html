@@ -97,15 +97,18 @@
 
     const GH_OWNER = "TechIsInMyDNA";
     const GH_REPO = "SGMEA";
-    const DATA_BRANCH = "data-storage"; // Isolated branch to avoid triggering Pages deployment
+    const DATA_BRANCH = "data-storage";
     const BASE_BRANCH = "main";
     const DATA_FILE = "data.json";
     const USERS_FILE = "users.json";
     const AES_SECRET = "SGMEA_SGM_AES256_SECURE_VAULT_1441";
 
+    // Dukaan Ke Exact GPS Coordinates (Shop No. 6, Indira Gandhi Stadium, Gondia)
     const SHOP_LAT = 21.458439;
     const SHOP_LON = 80.194910;
-    const ALLOWED_RADIUS = 1800;
+    
+    // Strict Boundary (150 Meters tak hi punch accept hoga)
+    const ALLOWED_RADIUS = 150;
 
     let localUsers = [
         { name: "Gaurav", pin: "1234", role: "Employee" },
@@ -113,6 +116,7 @@
         { name: "Shubham Agrawal SGM", pin: "1441", role: "Owner" }
     ];
 
+    // Haversine Distance Formula in Meters
     function calculateDistance(lat1, lon1, lat2, lon2) {
         const R = 6371000;
         const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -126,7 +130,6 @@
     function utf8_to_b64(str) { return window.btoa(unescape(encodeURIComponent(str))); }
     function b64_to_utf8(str) { return decodeURIComponent(escape(window.atob(str))); }
 
-    // Auto-create storage branch if missing on first run
     async function ensureDataBranch() {
         try {
             const checkUrl = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/branches/${DATA_BRANCH}`;
@@ -192,7 +195,6 @@
     async function loadCloudUsers() {
         await ensureDataBranch();
         try {
-            // First check isolated branch, fallback to main if just initialized
             let url = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${USERS_FILE}?ref=${DATA_BRANCH}&t=${Date.now()}`;
             let res = await fetch(url, {
                 headers: { "Authorization": `token ${GH_TOKEN}`, "Accept": "application/vnd.github.v3+json" }
@@ -320,7 +322,6 @@
             headers: { "Authorization": `token ${GH_TOKEN}`, "Accept": "application/vnd.github.v3+json" }
         });
 
-        // Fallback to base branch if file is not in data branch yet
         if (!res.ok) {
             url = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${DATA_FILE}?ref=${BASE_BRANCH}&t=${Date.now()}`;
             res = await fetch(url, {
@@ -405,14 +406,27 @@
             return;
         }
 
-        document.getElementById("statusMsg").innerText = "Verifying GPS location...";
+        document.getElementById("statusMsg").innerText = "Acquiring High Accuracy GPS...";
 
         navigator.geolocation.getCurrentPosition(
             async (pos) => {
-                const distance = calculateDistance(SHOP_LAT, SHOP_LON, pos.coords.latitude, pos.coords.longitude);
+                const userLat = pos.coords.latitude;
+                const userLon = pos.coords.longitude;
+                const accuracy = pos.coords.accuracy;
+
+                // Accuracy guard: Agar GPS signal bohot weak ho (> 200m inaccurate), toh cell-tower approximate bypass reject karega
+                if (accuracy > 200) {
+                    alert(`GPS accuracy weak hai (${Math.round(accuracy)}m).\nPhone ki Location ko 'High Accuracy' mode par karein aur Google Maps open karke blue dot calibrate karein.`);
+                    document.getElementById("statusMsg").innerText = "Weak GPS Signal";
+                    return;
+                }
+
+                const distance = calculateDistance(SHOP_LAT, SHOP_LON, userLat, userLon);
+                
+                // Strict check against 150m radius
                 if (distance > ALLOWED_RADIUS) {
-                    alert(`Attendance Rejected!\nAap dukaan ke daayre se bahar hain (${Math.round(distance)}m).\nSirf Shree Ganesh Medicals se entry lag sakti hai.`);
-                    document.getElementById("statusMsg").innerText = "Outside Geofence Area";
+                    alert(`❌ Attendance Rejected!\nAap dukaan ke daayre se ${Math.round(distance)} meters door hain.\nAllowed Radius: ${ALLOWED_RADIUS} meters.\nSirf Shree Ganesh Medicals store se hi punch mark ho sakta hai.`);
+                    document.getElementById("statusMsg").innerText = `Outside Area (${Math.round(distance)}m away)`;
                     return;
                 }
 
@@ -435,7 +449,7 @@
 
                 try {
                     await pushEncryptedRecord(payload);
-                    alert(`${name}\n\n${action} Recorded Successfully!\nTime: ${timeStr}`);
+                    alert(`✅ ${name}\n\n${action} Recorded Successfully!\nDistance from Shop: ${Math.round(distance)}m\nTime: ${timeStr}`);
                     document.getElementById("pinInput").value = "";
                     document.getElementById("statusMsg").innerText = `Recorded Live (${timeStr})`;
                 } catch (e) {
@@ -443,11 +457,11 @@
                     document.getElementById("statusMsg").innerText = "Sync Error";
                 }
             },
-            () => {
-                alert("GPS Error: High Accuracy Location enable karein.");
+            (err) => {
+                alert("GPS Error: Location Permission allow karein aur GPS ON rakhein.");
                 document.getElementById("statusMsg").innerText = "GPS Permission Denied";
             },
-            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
         );
     }
 
