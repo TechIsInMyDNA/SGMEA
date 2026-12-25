@@ -13,7 +13,8 @@
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
         body { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #f8fafc; min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 20px; }
-        .card { background: rgba(30, 41, 59, 0.85); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.1); width: 100%; max-width: 420px; padding: 30px; border-radius: 20px; box-shadow: 0 20px 40px rgba(0,0,0,0.5); }
+        .card { background: rgba(30, 41, 59, 0.85); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.1); width: 100%; max-width: 420px; padding: 30px; border-radius: 20px; box-shadow: 0 20px 40px rgba(0,0,0,0.5); transition: max-width 0.3s ease; }
+        .card-wide { max-width: 920px; }
         h2, h3 { text-align: center; margin-bottom: 15px; color: #38bdf8; font-weight: 600; }
         select, input { width: 100%; padding: 14px; margin-top: 12px; border-radius: 12px; border: 1px solid #334155; background: #0f172a; color: #f8fafc; font-size: 15px; outline: none; }
         button { width: 100%; padding: 14px; margin-top: 14px; border: none; border-radius: 12px; font-size: 16px; font-weight: bold; cursor: pointer; transition: 0.3s; }
@@ -24,6 +25,20 @@
         .status-box { margin-top: 15px; padding: 10px; border-radius: 8px; font-size: 12px; text-align: center; background: rgba(15, 23, 42, 0.6); border: 1px solid #334155; color: #38bdf8; }
         .footer { margin-top: 22px; text-align: center; font-size: 12px; color: #94a3b8; letter-spacing: 0.5px; }
         .hidden { display: none !important; }
+
+        /* Live Attendance Viewer Styles */
+        .member-row { cursor: pointer; transition: background 0.2s; }
+        .member-row:hover { background: rgba(56, 189, 248, 0.15); }
+        .filter-row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+        .filter-row select { flex: 1; min-width: 150px; margin-top: 0; padding: 10px 12px; font-size: 14px; }
+        .table-wrap { max-height: 360px; overflow: auto; margin-top: 14px; background: #0f172a; border-radius: 12px; border: 1px solid #334155; }
+        .att-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 650px; }
+        .att-table th { position: sticky; top: 0; background: #1e293b; color: #38bdf8; padding: 10px 8px; text-align: left; border-bottom: 1px solid #334155; white-space: nowrap; }
+        .att-table td { padding: 8px; border-bottom: 1px solid #1e293b; color: #e2e8f0; white-space: nowrap; }
+        .att-table tr:hover td { background: rgba(56, 189, 248, 0.08); }
+        .badge-present { color: #34d399; font-weight: 600; }
+        .badge-active { color: #facc15; font-weight: 600; }
+        .badge-absent { color: #f87171; }
     </style>
 </head>
 <body>
@@ -80,12 +95,48 @@
     <button class="in" onclick="registerMember()">Register New Member</button>
 
     <h4 style="margin-top:20px; color:#38bdf8; text-align:center;">Registered Members List</h4>
-    <div style="max-height:140px; overflow-y:auto; margin-top:10px; background:#0f172a; padding:10px; border-radius:10px; border:1px solid #334155;">
-        <table style="width:100%; color:white; font-size:14px;" id="membersTable"></table>
+    <p style="text-align:center; color:#94a3b8; font-size:11px; margin-top:4px;">Click any member name to view attendance</p>
+    <div style="max-height:140px; overflow-y:auto; margin-top:8px; background:#0f172a; padding:10px; border-radius:10px; border:1px solid #334155;">
+        <table style="width:100%; color:white; font-size:14px; border-collapse:collapse;" id="membersTable"></table>
     </div>
 
+    <div class="download" onclick="openAttendanceViewer('ALL')">View Complete Attendance Table</div>
     <button style="background:#dc2626; color:white; padding:10px; margin-top:15px;" onclick="lockOwnerPanel()">Lock Owner Panel</button>
     <div class="download" style="background:#475569;" onclick="toggleView('mainCard')">Back to Home Portal</div>
+</div>
+
+<!-- 5. OWNER ATTENDANCE VIEWER CARD -->
+<div class="card card-wide hidden" id="attendanceViewerCard">
+    <h3>Live Attendance Viewer</h3>
+    <p id="viewerSubTitle" style="text-align:center; color:#94a3b8; font-size:13px; margin-bottom:8px;">Loading attendance data...</p>
+
+    <div class="filter-row">
+        <select id="filterMember" onchange="renderFilteredAttendance()">
+            <option value="ALL">All Employees</option>
+        </select>
+        <select id="filterMonth" onchange="renderFilteredAttendance()">
+            <option value="ALL">All Months</option>
+        </select>
+    </div>
+
+    <div class="table-wrap">
+        <table class="att-table" id="attendanceViewTable">
+            <thead>
+                <tr>
+                    <th>Sr No</th>
+                    <th>Member Name</th>
+                    <th>Date</th>
+                    <th>Day</th>
+                    <th>Check In Time</th>
+                    <th>Check Out Time</th>
+                    <th>Status / Spent Time</th>
+                </tr>
+            </thead>
+            <tbody id="attendanceViewBody"></tbody>
+        </table>
+    </div>
+
+    <div class="download" style="background:#475569;" onclick="toggleView('ownerAdminCard')">Back to Owner Dashboard</div>
 </div>
 
 <script>
@@ -115,6 +166,8 @@
         { name: "Arshi", pin: "5678", role: "Employee" },
         { name: "Shubham Agrawal SGM", pin: "1441", role: "Owner" }
     ];
+
+    let cachedAttendanceLogs = [];
 
     // Haversine Distance Formula in Meters
     function calculateDistance(lat1, lon1, lat2, lon2) {
@@ -187,7 +240,15 @@
         tbl.innerHTML = "";
         localUsers.forEach(u => {
             const tr = document.createElement("tr");
-            tr.innerHTML = `<td style='padding:6px; border-bottom:1px solid #1e293b;'>${u.name} (${u.role || 'Staff'})</td>`;
+            const isOwner = u.name === "Shubham Agrawal SGM" || u.role === "Owner";
+            if (!isOwner) {
+                tr.className = "member-row";
+                tr.title = "Click to view attendance";
+                tr.onclick = () => openAttendanceViewer(u.name);
+                tr.innerHTML = `<td style='padding:8px 6px; border-bottom:1px solid #1e293b; color:#38bdf8;'>${u.name} (${u.role || 'Staff'})</td>`;
+            } else {
+                tr.innerHTML = `<td style='padding:8px 6px; border-bottom:1px solid #1e293b; color:#94a3b8;'>${u.name} (${u.role || 'Owner'})</td>`;
+            }
             tbl.appendChild(tr);
         });
     }
@@ -227,6 +288,7 @@
         document.getElementById("individualCard").classList.add("hidden");
         document.getElementById("ownerLoginCard").classList.add("hidden");
         document.getElementById("ownerAdminCard").classList.add("hidden");
+        document.getElementById("attendanceViewerCard").classList.add("hidden");
         document.getElementById(viewId).classList.remove("hidden");
     }
 
@@ -463,6 +525,146 @@
             },
             { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
         );
+    }
+
+    // ----------------------------------------------------
+    // OWNER LIVE ATTENDANCE VIEWER (EXCEL-STYLE + FILTERS)
+    // ----------------------------------------------------
+    async function openAttendanceViewer(selectedMember = "ALL") {
+        toggleView("attendanceViewerCard");
+        document.getElementById("viewerSubTitle").innerText = "Decrypting live records from cloud...";
+        document.getElementById("attendanceViewBody").innerHTML = "<tr><td colspan='7' style='text-align:center; padding:18px; color:#94a3b8;'>Loading...</td></tr>";
+
+        try {
+            const data = await fetchEncryptedData();
+            cachedAttendanceLogs = data.logs || [];
+        } catch (e) {
+            document.getElementById("viewerSubTitle").innerText = "Fetch Error: " + e.message;
+            document.getElementById("attendanceViewBody").innerHTML = "<tr><td colspan='7' style='text-align:center; padding:18px; color:#f87171;'>Failed to load data.</td></tr>";
+            return;
+        }
+
+        // Populate Employee Filter Dropdown
+        const filterMemberEl = document.getElementById("filterMember");
+        filterMemberEl.innerHTML = '<option value="ALL">All Employees</option>';
+        localUsers
+            .filter(u => u.name !== "Shubham Agrawal SGM" && u.role !== "Owner")
+            .forEach(u => {
+                const opt = document.createElement("option");
+                opt.value = u.name;
+                opt.textContent = `${u.name} (${u.role || 'Staff'})`;
+                filterMemberEl.appendChild(opt);
+            });
+        filterMemberEl.value = selectedMember;
+
+        // Populate Month Filter Dropdown from logs
+        const filterMonthEl = document.getElementById("filterMonth");
+        filterMonthEl.innerHTML = '<option value="ALL">All Months</option>';
+        const months = [...new Set(cachedAttendanceLogs.map(a => a.attendance_date.slice(0, 7)))].sort().reverse();
+        months.forEach(ym => {
+            const [y, m] = ym.split("-");
+            const monthLabel = new Date(Number(y), Number(m) - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            const opt = document.createElement("option");
+            opt.value = ym;
+            opt.textContent = monthLabel;
+            filterMonthEl.appendChild(opt);
+        });
+
+        renderFilteredAttendance();
+    }
+
+    function renderFilteredAttendance() {
+        const selectedMember = document.getElementById("filterMember").value;
+        const selectedMonth = document.getElementById("filterMonth").value;
+        const tbody = document.getElementById("attendanceViewBody");
+        const subTitle = document.getElementById("viewerSubTitle");
+
+        let logs = [...cachedAttendanceLogs];
+        if (selectedMember !== "ALL") logs = logs.filter(l => l.name === selectedMember);
+        if (selectedMonth !== "ALL") logs = logs.filter(l => l.attendance_date.startsWith(selectedMonth));
+
+        if (!logs || logs.length === 0) {
+            subTitle.innerText = "No records found for selected filter";
+            tbody.innerHTML = "<tr><td colspan='7' style='text-align:center; padding:18px; color:#94a3b8;'>No attendance records found.</td></tr>";
+            return;
+        }
+
+        const members = selectedMember !== "ALL"
+            ? [selectedMember]
+            : localUsers.filter(u => u.name !== "Shubham Agrawal SGM" && u.role !== "Owner").map(u => u.name);
+
+        const dateStrings = [...new Set(logs.map(a => a.attendance_date))].sort();
+        const minDate = new Date(dateStrings[0]);
+        const maxDate = new Date(dateStrings[dateStrings.length - 1]);
+
+        const dailyMap = {};
+        logs.forEach(a => {
+            const k = `${a.name}_${a.attendance_date}`;
+            if (!dailyMap[k]) dailyMap[k] = { in: null, out: null };
+            if (a.action === "Check In" && !dailyMap[k].in) {
+                dailyMap[k].in = a.attendance_time;
+            } else if (a.action === "Check Out") {
+                dailyMap[k].out = a.attendance_time;
+            }
+        });
+
+        let html = "";
+        let sr = 1;
+        let curr = new Date(minDate);
+
+        while (curr <= maxDate) {
+            const yyyy = curr.getFullYear();
+            const mm = String(curr.getMonth() + 1).padStart(2, '0');
+            const dd = String(curr.getDate()).padStart(2, '0');
+            const dateKey = `${yyyy}-${mm}-${dd}`;
+            const displayDate = `${dd}-${mm}-${yyyy}`;
+            const dayStr = curr.toLocaleDateString('en-US', { weekday: 'long' });
+
+            members.forEach(member => {
+                const k = `${member}_${dateKey}`;
+                const data = dailyMap[k] || { in: null, out: null };
+
+                let inStr = data.in || "Absent";
+                let outStr = data.out || (data.in ? "--:--" : "Absent");
+                let statusStr = "Absent";
+                let statusClass = "badge-absent";
+
+                if (data.in && data.out) {
+                    inStr = data.in;
+                    outStr = data.out;
+                    const diffSec = parseTimeString(data.out) - parseTimeString(data.in);
+                    if (diffSec > 0) {
+                        const totalMins = Math.floor(diffSec / 60);
+                        const hrs = Math.floor(totalMins / 60);
+                        const mins = totalMins % 60;
+                        statusStr = `Present (${hrs}h ${mins}m)`;
+                    } else {
+                        statusStr = "Present";
+                    }
+                    statusClass = "badge-present";
+                } else if (data.in && !data.out) {
+                    inStr = data.in;
+                    outStr = "Pending";
+                    statusStr = "Currently In / Active";
+                    statusClass = "badge-active";
+                }
+
+                html += `<tr>
+                    <td>${sr++}</td>
+                    <td>${member}</td>
+                    <td>${displayDate}</td>
+                    <td>${dayStr}</td>
+                    <td>${inStr}</td>
+                    <td>${outStr}</td>
+                    <td class="${statusClass}">${statusStr}</td>
+                </tr>`;
+            });
+
+            curr.setDate(curr.getDate() + 1);
+        }
+
+        tbody.innerHTML = html;
+        subTitle.innerText = `Showing ${sr - 1} rows | Filter: ${selectedMember === "ALL" ? "All Employees" : selectedMember} | Month: ${selectedMonth === "ALL" ? "All Months" : selectedMonth}`;
     }
 
     function triggerMobileDownload(workbook, filename) {
